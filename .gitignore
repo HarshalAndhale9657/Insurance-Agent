@@ -10,3 +10,13 @@ wheels/
 .venv
 
 .env
+
+# Runtime-generated files
+sessions.db
+*.db
+app/static/voice_cache/
+app/static/reports/
+app/static/*.mp3
+app/static/*.wav
+node_modules/
+app/static/Insurance_Plan_*.pdf

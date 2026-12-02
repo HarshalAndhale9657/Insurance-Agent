@@ -1,100 +1,68 @@
-# 🌾 Insurance Accessibility for Rural India
+# Insurance Accessibility for Rural India (Suraksha Sahayak)
 
-A comprehensive digital platform designed to "Bridge the Insurance Gap" for rural communities in India. This application serves as a trusted guide, offering simplified education, AI-powered assistance, and multilingual support to help users understand and access government and private insurance schemes.
+A multilingual insurance guide for rural users: an education hub with audio explanations in English, Hindi and Marathi, and a RAG chatbot that answers from a small set of government-scheme and policy documents. Built because scheme paperwork is hard to read, especially for people who prefer voice or a regional language.
 
-## 🚀 Key Features
+> **Not financial or insurance advice.** This is a student project. Answers come from a language model and a handful of source documents, and may be incomplete or out of date. Check scheme details and eligibility with the official provider or a licensed advisor before buying or claiming.
 
-### 1. 🎓 Interactive Education Hub
-*   **Audio Guides:** Listen to insurance concepts in **English, Hindi, and Marathi** using our built-in TTS (Text-to-Speech) engine.
-*   **Simplified Learning:** Cards covering Health, Life, Crop, and Vehicle insurance.
-*   **Detailed Guides:** "Read More" functionality for deep dives into schemes like **Ayushman Bharat**, **PMFBY**, and **PMJJBY**.
+![Education hub](docs/screenshot.png)
 
-### 2. 🤖 AI Insurance Assistant (RAG Chatbot)
-*   **Contextual Answers:** Powered by a vector database of insurance policies.
-*   **Multilingual Support:** Chat in your native language (Hindi/Marathi support via translation layer).
-*   **WhatsApp Integration:** Extend accessibility to WhatsApp for low-bandwidth users (via Twilio).
+## What it does
 
-### 3. 🛡️ User Dashboard & Tools
-*   **Policy Vault:** Securely upload and store policy documents.
-*   **AI Explainer:** Get simple summaries of complex policy PDFs.
-*   **Insurance Roadmap:** Visual timeline of recommended coverage based on life stages.
-*   **Progress Tracker:** Track your application status step-by-step.
+- **Education hub (React):** cards for health, life, crop and vehicle insurance with "Listen" (edge-tts audio in English, Hindi, Marathi) and "Read more" guides covering Ayushman Bharat, PMFBY and PMJJBY.
+- **RAG chatbot ("Suraksha Sahayak"):** retrieves the top 3 chunks from a ChromaDB index of `data/` (Ayushman Bharat, PMFBY, two LIC plans, an insurance glossary) and answers with Gemini, citing the source files.
+- **Multilingual chat:** detects the user's language, translates to English for retrieval, and translates the reply back (Groq Llama 3.3 70B); voice notes are transcribed with Whisper on Groq.
+- **Guided survey and PDF plan:** a step-by-step questionnaire (name, age, occupation, family, main worry) that ends in a generated PDF recommendation (see limitations about `fpdf`).
+- **WhatsApp and Telegram entry points:** a Twilio webhook (`/webhook`) drives the same agent; `app/agents/telegram_bot.py` is a separate Telegram bot using the same RAG and survey code. See `WHATSAPP_SETUP.md`.
 
-### 4. 🌍 Localization
-*   **Language Toggle:** Seamlessly switch the entire UI between English, Hindi, and Marathi.
-*   **Voice Support:** Audio feedback for better accessibility.
+## How it works
 
-## 🛠️ Tech Stack
-
-*   **Frontend:** React, Vite, Tailwind-like CSS variables (Vanilla CSS), Lucide React Icons.
-*   **Backend:** FastAPI (Python), Uvicorn.
-*   **AI/ML:** 
-    *   **LLM:** Groq / OpenAI (configurable).
-    *   **Embeddings:** HuggingFace / OpenAI.
-    *   **TTS:** Microsoft Edge TTS (`edge-tts`).
-    *   **RAG:** ChromaDB / FAISS.
-*   **Database:** SQLite (for session persistence).
-*   **Integration:** Twilio (WhatsApp), ngrok (Tunneling).
-
-## 📂 Project Structure
-
-```
-├── app/
-│   ├── api/            # FastAPI endpoints (server.py)
-│   ├── services/       # Business logic (agent_service.py, voice_service.py)
-│   ├── static/         # Generated assets (voice cache, uploads)
-│   └── db/             # Database session management
-├── frontend/           # React Application
-│   ├── src/            # Components, Pages, Assets
-│   └── public/         # Static files
-├── data/               # Knowledge base documents for RAG
-└── main.py             # Streamlit entry point (depreciated in favor of React)
+```mermaid
+graph LR
+  W[React web app] -->|/api/chat, /api/audio, /api/tts| API[FastAPI]
+  WA[WhatsApp via Twilio] -->|/webhook| API
+  API --> AG[AgentService: survey, language detect/translate]
+  AG --> RAG[Chroma retriever, MiniLM embeddings]
+  RAG --> LLM[Gemini 1.5 Flash]
+  AG --> DB[(SQLite sessions)]
 ```
 
-## ⚙️ Setup Instructions
+## Quickstart
 
-### Prerequisites
-*   Python 3.10+
-*   Node.js 18+
-*   Git
+Requires Python 3.10+ and Node.js 18+. The prebuilt vector index is in `chroma_db/`; run `python scripts/ingest_data.py` to rebuild it from `data/`.
 
-### 1. Backend Setup
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/insurance-agent.git
-cd insurance-agent
-
-# Create virtual environment
-python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-
-# Install dependencies
+git clone https://github.com/HarshalAndhale9657/Insurance-Agent.git
+cd Insurance-Agent
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pip install edge-tts  # Required for Audio Guide
-
-# Create .env file
-cp .env.example .env
-# Update .env with your GROQ_API_KEY, TWILIO info, etc.
-
-# Run the API Server
+# create .env (see table), then
 uvicorn app.api.server:app --host 0.0.0.0 --port 8000 --reload
+
+# in a second terminal
+cd frontend && npm install && npm run dev            # http://localhost:5173
 ```
 
-### 2. Frontend Setup
-```bash
-cd frontend
+| Variable | Used for |
+|---|---|
+| `GOOGLE_API_KEY` | Gemini answers (RAG) |
+| `GROQ_API_KEY` | Translation, language detection, Whisper transcription |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | WhatsApp replies (optional) |
+| `TELEGRAM_BOT_TOKEN` | Telegram bot (optional) |
+| `NGROK_URL` | Public URL for the webhook (optional) |
 
-# Install dependencies
-npm install
+`tests/` holds `verify_*.py` scripts (RAG, DB, voice, multilingual, WhatsApp flow). They are run directly with `python tests/<name>.py`, not with pytest, and most need the API keys above.
 
-# Run Development Server
-npm run dev
-# Access at http://localhost:5173
-```
+## Tech stack
 
-## 🤝 Contribution
+React 19, Vite, React Router; FastAPI; LangChain, ChromaDB, sentence-transformers (all-MiniLM-L6-v2); Google Gemini 1.5 Flash; Groq (Llama 3.3 70B, Whisper); edge-tts; SQLite; ReportLab; Twilio.
 
-This project was built for the **Hackathon 2024** to solve the problem of *low insurance penetration in rural India* due to complexity and lack of trust.
+## Limitations
 
-## 📜 License
-MIT License.
+- The Dashboard, Document Vault, Roadmap, Compare and Purchase pages are front-end mock-ups with hard-coded sample data; only the chat, audio and TTS calls reach the backend.
+- The knowledge base is five documents. PMJJBY appears in the education text but is not in the retrieval index.
+- The frontend calls `http://localhost:8000` directly and CORS is open to all origins, so it is set up for local development only.
+- A legacy Streamlit UI (`app/main.py`) and the Dockerfile still target it; the React app is the main interface. `report_service.py` (used for the survey PDF) imports `fpdf`, and the Telegram bot needs `python-telegram-bot`; neither is in `requirements.txt`.
+
+## License
+
+[MIT](LICENSE)
